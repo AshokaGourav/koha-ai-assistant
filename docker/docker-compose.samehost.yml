@@ -1,0 +1,26 @@
+# Docker Compose for Koha AI Assistant (Same Host / No Nginx)
+#
+# Use this file if you are running Koha and the AI Assistant on the SAME server.
+# This binds the backend directly to the host network so Apache can proxy to it,
+# and allows the backend to reach Koha at localhost.
+#
+#   docker compose -f docker-compose.samehost.yml --env-file ../.env up -d --build
+
+services:
+  backend:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: koha-ai-assistant:latest
+    restart: unless-stopped
+    env_file:
+      - ../.env
+    environment:
+      - ENVIRONMENT=${ENVIRONMENT:-production}
+      - WEB_CONCURRENCY=${WEB_CONCURRENCY:-2}
+    network_mode: host
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

@@ -1,0 +1,45 @@
+# Docker Compose for the Koha AI Assistant.
+#
+#   docker compose --env-file ../.env up -d --build
+#
+# Services:
+#   backend  - FastAPI app (Uvicorn), also serves widget assets at /static
+#   nginx    - TLS-terminating reverse proxy in front of the backend
+#
+# Note: Koha itself (MariaDB + OPAC) runs elsewhere; this stack only needs to
+# reach the Koha REST API over the network via KOHA_BASE_URL.
+
+services:
+  backend:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: koha-ai-assistant:latest
+    restart: unless-stopped
+    env_file:
+      - ../.env
+    environment:
+      # Externalised; values come from ../.env. Listed here for visibility.
+      - ENVIRONMENT=${ENVIRONMENT:-production}
+      - WEB_CONCURRENCY=${WEB_CONCURRENCY:-2}
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      # Mount your TLS certs here (see nginx.conf). Comment out for plain HTTP dev.
+      - ./certs:/etc/nginx/certs:ro

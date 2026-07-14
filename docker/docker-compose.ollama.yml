@@ -1,0 +1,51 @@
+# Ollama / Llama 3 override for a fully on-premise, no-cloud setup.
+#
+# Usage (from docker/):
+#   docker compose -f docker-compose.yml -f docker-compose.ollama.yml up -d --build
+#
+# Then pull the model once (first run only):
+#   docker compose exec ollama ollama pull llama3.1
+#
+# This adds a local Ollama service and points the backend at it. No OpenAI key
+# is needed. Your .env should set AI_PROVIDER=ollama (see notes below), but the
+# override also forces the relevant values so it works regardless.
+
+services:
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    volumes:
+      - ollama_models:/root/.ollama
+    expose:
+      - "11434"
+    # If you have an NVIDIA GPU, uncomment to enable acceleration (needs
+    # nvidia-container-toolkit installed on the host):
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  backend:
+    depends_on:
+      - ollama
+    # Same-server setup: publish only on loopback so Koha's own Apache can
+    # reverse-proxy to it. Nothing is exposed to the outside network directly.
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      - AI_PROVIDER=ollama
+      - AI_MODEL=llama3.1
+      - OLLAMA_BASE_URL=http://ollama:11434
+      # Llama needs a little more time than GPT for first-token; be generous.
+      - AI_REQUEST_TIMEOUT=120
+
+volumes:
+  ollama_models:
